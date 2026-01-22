@@ -60,10 +60,10 @@ origins = [
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=origins,            # Restrict to specific origins
-    allow_credentials=False,          # Set to False if not using credentials like cookies
-    allow_methods=["GET", "POST"],    # Restrict to necessary methods
-    allow_headers=["Content-Type", "Authorization"],  # Specify only required headers
+    allow_origins = origins,  # Restrict to specific origins
+    allow_credentials = False,  # Set to False if not using credentials like cookies
+    allow_methods = ["GET", "POST"],  # Restrict to necessary methods
+    allow_headers = ["Content-Type", "Authorization"],  # Specify only required headers
 )
 rpc = RpcClient()
 
@@ -78,28 +78,30 @@ async def log_requests(request: Request, call_next) :
 
 
 # RPC Response hander
-def handle_rpc_response(result):
+def handle_rpc_response(result) :
     # Check if the result itself is a dictionary with a "result" key
-    if isinstance(result, dict) and "result" in result:
+    if isinstance(result, dict) and "result" in result :
         # Unwrap the inner result if it has "result" key at the top level
         result = result["result"]
 
     # Return structured response
     return {
-        "result": result,
-        "error": None,
-        "timestamp_utc": datetime.now(timezone.utc).isoformat()
+        "result" : result,
+        "error" : None,
+        "timestamp_utc" : datetime.now(timezone.utc).isoformat()
     }
 
+
 # RPC Error handler
-def handle_rpc_error(error_msg):
+def handle_rpc_error(error_msg) :
     return {
-        "result": None,
-        "error": {
-            "message": error_msg
+        "result" : None,
+        "error" : {
+            "message" : error_msg
         },
-        "timestamp": datetime.now(timezone.utc).isoformat()  # Add UTC timestamp
+        "timestamp" : datetime.now(timezone.utc).isoformat()  # Add UTC timestamp
     }
+
 
 def rpc_call_wrapper(callable, *args) :
     try :
@@ -122,6 +124,7 @@ def rpc_call_wrapper(callable, *args) :
         raise HTTPException(status_code = 500,
                             detail = "Oops! Looks like something broke. Either the universe just exploded, or you used the wrong API function. Try again, newb!")
 
+
 # Convert string "true" or "false" to bool manually
 def str_to_bool(value: str) -> bool :
     return value.lower() == 'true'
@@ -130,6 +133,7 @@ def str_to_bool(value: str) -> bool :
 # Convert string "true" or "false" to int
 def str_to_int_bool(value: str) -> int :
     return 1 if str_to_bool(value) else 0
+
 
 # Ping server
 @app.get("/ping", summary = "Ping the server", description = "Returns a 'pong' message to check server connectivity.")
@@ -142,6 +146,7 @@ async def ping() :
          description = "Fetches the current block count of the Divi blockchain.")
 async def get_block_count() :
     return rpc_call_wrapper(rpc.get_block_count)
+
 
 # Information about a specific block's hash by block number
 @app.get("/blockhash/{block}", summary = "Get Block Hash",
@@ -167,6 +172,7 @@ async def get_block_hash(block: str) :
             detail = "Block not found. The provided block number does not exist."
         )
 
+
 # Information about a specific block
 @app.get("/block/{hash}", summary = "Get Block by Hash",
          description = "Fetches the block information for a given block hash.")
@@ -189,16 +195,19 @@ async def get_block(hash: str) :
             detail = "Block not found. The provided block hash does not exist."
         )
 
+
 # Current General Blockchain Stats
 @app.get("/info")
 async def get_info() :
     return rpc_call_wrapper(rpc.get_info)
+
 
 # Total number of connected peers
 @app.get("/connectioncount", summary = "Get Total Number of Connected Peers",
          description = "Returns the current number of peers connected to the node. This includes both incoming and outgoing connections, providing an overview of the network's health.")
 async def get_connection_count() :
     return rpc_call_wrapper(rpc.get_connection_count)
+
 
 # Filtered peers list
 def split_ip_port(address) :
@@ -210,6 +219,7 @@ def split_ip_port(address) :
         # For IPv4, just split on `:`
         ip, port = address.split(':')
     return ip, port
+
 
 @app.get("/getpeers", summary = "Get Filtered Peer List",
          description = "Returns a list of peers filtered by DIVI Core version and block height.")
@@ -239,6 +249,10 @@ async def get_peers(include_ipv6: bool = False) :
             starting_height = peer.get("startingheight", 0)
             addr = peer.get("addr", "")
 
+            # Exclude peers without a port (invalid address format)
+            if ':' not in addr:
+                continue
+
             # Exclude IPv6 addresses if include_ipv6 is False
             if not include_ipv6 and addr.startswith('[') :
                 continue
@@ -247,10 +261,11 @@ async def get_peers(include_ipv6: bool = False) :
             ip_address, port = split_ip_port(addr)
 
             # Check subversion and block height criteria
-            if subver >= "DIVI Core: 3.0.0.0" and starting_height >= block_count - 1000 :
-                if subver not in filtered_peers :
-                    filtered_peers[subver] = []
-                filtered_peers[subver].append({"ip" : ip_address, "port" : port})
+            if subver >= "DIVI Core: 3.0.0.0":
+                if starting_height >= block_count - 1500:
+                    if subver not in filtered_peers:
+                        filtered_peers[subver] = []
+                    filtered_peers[subver].append({"ip" : ip_address, "port" : port})
 
         # Structure the result
         result = {
@@ -279,34 +294,33 @@ async def get_transaction(txid: str) :
 
 # Get address or vault owner key balance current and total received
 @app.get("/getaddressbalance/{address}/{isVault}",
-         summary="Get Address Balance",
-         description="Fetches the current balance and total received amount for a specified address or vault owner key. Use the 'isVault' boolean to lookup a vault owner key.")
-async def get_address_balance(address: str, isVault: bool = False):
-
+         summary = "Get Address Balance",
+         description = "Fetches the current balance and total received amount for a specified address or vault owner key. Use the 'isVault' boolean to lookup a vault owner key.")
+async def get_address_balance(address: str, isVault: bool = False) :
     return rpc_call_wrapper(rpc.get_address_balance, address, isVault)
+
 
 # Get address or vault owner key deltas (transaction history)
 @app.get("/getaddressdeltas/{address}/{isVault}",
          summary = "Get Address Transaction History (Deltas)",
          description = "Returns the list of transaction deltas (history of transactions) for a specified address or vault owner key. This will include both spent and unspent transaction history. Use the 'isVault' boolean to lookup a vault owner key.")
-async def get_address_deltas(address: str, isVault: bool = False):
-
+async def get_address_deltas(address: str, isVault: bool = False) :
     return rpc_call_wrapper(rpc.get_address_deltas, address, isVault)
+
 
 # Get address transaction IDs (unspent transactions)
 @app.get("/getaddresstxids/{address}/{isVault}",
          summary = "Get Address or Vault Owner Key Transaction IDs",
          description = "Fetches the list of transaction IDs associated with the specified address or vault owner key. This can include all transaction IDs, use the 'isVault' boolean to lookup a vault owner key.")
-async def get_address_txids(address: str, isVault: bool = False):
-
+async def get_address_txids(address: str, isVault: bool = False) :
     return rpc_call_wrapper(rpc.get_address_txids, address, isVault)
+
 
 # Get address UTXOs for an address or vault owner key
 @app.get("/getaddressutxos/{address}/{isVault}",
          summary = "Get Address or Vault Owner Key UTXOs",
          description = "Fetches the list of Unspent Transaction Outputs (UTXOs) associated with the specified address or vault owner key. Use the 'isVault' boolean to lookup a vault owner key.")
-async def get_address_utxos(address: str, isVault: bool = False):
-
+async def get_address_utxos(address: str, isVault: bool = False) :
     return rpc_call_wrapper(rpc.get_address_utxos, address, isVault)
 
 
@@ -319,21 +333,20 @@ async def decode_raw_transaction(hex: str) :
 
 
 # Send raw transaction
-class SendRawTransactionRequest(BaseModel):
+class SendRawTransactionRequest(BaseModel) :
     hexstring: str
 
-@app.post("/sendrawtransaction/{hexstring}",
-          summary="Send Raw Transaction",
-          description="Broadcasts a raw transaction to the blockchain network.")
 
-async def send_raw_transaction(hexstring: str):
+@app.post("/sendrawtransaction/{hexstring}",
+          summary = "Send Raw Transaction",
+          description = "Broadcasts a raw transaction to the blockchain network.")
+async def send_raw_transaction(hexstring: str) :
     # Validate that hexstring is a non-empty string
-    if not hexstring:
-        raise HTTPException(status_code=400, detail="Invalid hexstring provided")
+    if not hexstring :
+        raise HTTPException(status_code = 400, detail = "Invalid hexstring provided")
 
     # Call the RPC client with the hexstring
     return rpc_call_wrapper(rpc.send_raw_transaction, hexstring)
-
 
 
 # Get current mempool transactions
@@ -362,7 +375,6 @@ async def get_mempool_info() :
             "On the block where the lottery payout occurs, the list is purged."
     )
 )
-
 async def get_lottery(blockheight: Optional[int] = None) :
     try :
         if blockheight is not None :
@@ -374,6 +386,7 @@ async def get_lottery(blockheight: Optional[int] = None) :
         return handle_rpc_response(result)
     except Exception as e :
         return handle_rpc_error(str(e))
+
 
 # Run app if executed directly
 if __name__ == "__main__" :
